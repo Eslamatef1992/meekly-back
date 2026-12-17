@@ -5,7 +5,7 @@ const { Op } = require('sequelize');
 
 exports.list = async (req, res, next) => {
   try {
-    const { type, status, from, to, q, branch_id, fiscal_period_id, page = 1, page_size = 50 } = req.query;
+    const { type, status, from, to, q, branch_id, fiscal_period_id, company_id, page = 1, page_size = 50 } = req.query;
     const where = {};
     if (branch_id) where.branch_id = branch_id;
     if (fiscal_period_id) where.fiscal_period_id = fiscal_period_id;
@@ -22,24 +22,40 @@ exports.list = async (req, res, next) => {
       { narration:    { [Op.like]: `%${q}%` } },
       { narration_ar: { [Op.like]: `%${q}%` } },
     ];
+
+    // Branch include — filter by company_id when the frontend passes it
+    const branchInclude = {
+      model: Branch,
+      attributes: ['code', 'name', 'name_ar', 'company_id'],
+    };
+    if (company_id) {
+      branchInclude.where = { company_id };
+      branchInclude.required = true; // INNER JOIN so the count/totals also filter
+    }
+
     const limit = Math.min(Number(page_size) || 50, 500);
     const offset = (Number(page) - 1) * limit;
     const { rows, count } = await Voucher.findAndCountAll({
       where, order: [['voucher_date', 'DESC'], ['id', 'DESC']],
       limit, offset,
+      distinct: true, // count DISTINCT ids when include has required:true
       include: [
         { model: Currency, attributes: ['code', 'symbol'] },
-        { model: Branch,   attributes: ['code', 'name', 'name_ar'] },
+        branchInclude,
         { model: FiscalPeriod, attributes: ['code', 'name'] },
       ],
     });
 
     // Aggregate totals for the current filter (across all pages)
+    const totalsInclude = company_id
+      ? [{ model: Branch, attributes: [], where: { company_id }, required: true }]
+      : [];
     const totals = await Voucher.findAll({
       where,
+      include: totalsInclude,
       attributes: [
-        [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('total_debit')), 0), 'sum_debit'],
-        [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('total_credit')), 0), 'sum_credit'],
+        [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('Voucher.total_debit')), 0), 'sum_debit'],
+        [sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('Voucher.total_credit')), 0), 'sum_credit'],
       ],
       raw: true,
     });

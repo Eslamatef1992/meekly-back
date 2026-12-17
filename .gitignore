@@ -20,6 +20,9 @@ tmp/
 src/migrations/010_fy2020_import.sql
 src/migrations/011_fy2020_vouchers.sql
 src/migrations/012_fy2020_vouchers_complete.sql
+src/migrations/015_fy2022_import.sql
+src/migrations/016_fy2025_reset_and_import.sql
+src/migrations/017_fy2025_inventory.sql
 *.sql.gz
 *.dump
 *.bak
